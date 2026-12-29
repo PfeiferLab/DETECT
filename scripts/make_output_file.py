@@ -27,7 +27,7 @@ reassembly_poly_table = pd.read_csv(args.reassembly_poly_table,sep=' ')
 reassembly_error_table = pd.read_csv(args.reassembly_error_table,sep=' ')
 output_file = open(args.output_file,'w')
 
-output_file.write('\t'.join(['Filter','min/max','Average','original_mutations','total_sites','total_mutations','total_mutation_mut_recall','total_mutation_precision','total_polymorphisms','total_other_sites','percentile_rec_5_95','filter_mutations','filter_mutation_recall','filter_mutation_precision','filter_polymorphisms','filter_other_sites'])+'\n')
+output_file.write('\t'.join(['filter','min/max','average','original_mutations','total_sites','total_mutations','total_mutation_recall','total_mutation_precision','total_polymorphisms','total_other_sites','recommendation','filter_mutations','filter_mutation_recall','filter_mutation_precision','filter_polymorphisms','filter_other_sites'])+'\n')
 
 def calc_precision(num_tp,num_fp):
     return num_tp/(num_tp+num_fp)
@@ -55,7 +55,7 @@ mv_mut_count = len(mutation_table)
 mv_poly_count = len(poly_table)
 mv_error_count = len(error_table)
 mv_mut_recall = calc_recall(mv_mut_count,original_mut_count)
-mv_mut_precision = calc_precision(mv_mut_count,mv_total_sites)
+mv_mut_precision = calc_precision(mv_mut_count,mv_total_sites-mv_mut_count)
 
 
 #QUAL
@@ -74,7 +74,7 @@ filtered_mut_count = filter_count(mut_stats,mut_rec,'min')
 total_filtered_count = filtered_mut_count + filtered_poly_count + filtered_error_count
 
 filtered_mut_recall = calc_recall(filtered_mut_count,original_mut_count)
-filtered_mut_precision = calc_precision(filtered_mut_count,total_filtered_count)
+filtered_mut_precision = calc_precision(filtered_mut_count,total_filtered_count-filtered_mut_count)
 
 output_file.write('\t'.join([ss,'min',str(mut_avg),str(original_mut_count),str(mv_total_sites),str(mv_mut_count),str(mv_mut_recall),str(mv_mut_precision),str(mv_poly_count),str(mv_error_count),str(mut_rec),str(filtered_mut_count),str(filtered_mut_recall),str(filtered_mut_precision),str(filtered_poly_count),str(filtered_error_count)])+'\n')
 
@@ -96,7 +96,7 @@ for name in ['child','parent_1','parent_2']:
     total_filtered_count = filtered_mut_count + filtered_poly_count + filtered_error_count
 
     filtered_mut_recall = calc_recall(filtered_mut_count,original_mut_count)
-    filtered_mut_pmut_recision = calc_precision(filtered_mut_count,total_filtered_count)
+    filtered_mut_precision = calc_precision(filtered_mut_count,total_filtered_count-filtered_mut_count)
 
     output_file.write('\t'.join([ss,'min',str(mut_avg),str(original_mut_count),str(mv_total_sites),str(mv_mut_count),str(mv_mut_recall),str(mv_mut_precision),str(mv_poly_count),str(mv_error_count),str(mut_rec),str(filtered_mut_count),str(filtered_mut_recall),str(filtered_mut_precision),str(filtered_poly_count),str(filtered_error_count)])+'\n')
 
@@ -117,7 +117,7 @@ for name in ['child','parent_1','parent_2']:
     total_filtered_count = filtered_mut_count + filtered_poly_count + filtered_error_count
 
     filtered_mut_recall = calc_recall(filtered_mut_count,original_mut_count)
-    filtered_mut_pmut_recision = calc_precision(filtered_mut_count,total_filtered_count)
+    filtered_mut_precision = calc_precision(filtered_mut_count,total_filtered_count-filtered_mut_count)
 
     output_file.write('\t'.join([ss,'min',str(mut_avg),str(original_mut_count),str(mv_total_sites),str(mv_mut_count),str(mv_mut_recall),str(mv_mut_precision),str(mv_poly_count),str(mv_error_count),str(mut_rec),str(filtered_mut_count),str(filtered_mut_recall),str(filtered_mut_precision),str(filtered_poly_count),str(filtered_error_count)])+'\n')
 
@@ -138,32 +138,28 @@ for name in ['child','parent_1','parent_2']:
     total_filtered_count = filtered_mut_count + filtered_poly_count + filtered_error_count
 
     filtered_mut_recall = calc_recall(filtered_mut_count,original_mut_count)
-    filtered_mut_pmut_recision = calc_precision(filtered_mut_count,total_filtered_count)
+    filtered_mut_precision = calc_precision(filtered_mut_count,total_filtered_count-filtered_mut_count)
 
     output_file.write('\t'.join([ss,'max',str(mut_avg),str(original_mut_count),str(mv_total_sites),str(mv_mut_count),str(mv_mut_recall),str(mv_mut_precision),str(mv_poly_count),str(mv_error_count),str(mut_rec),str(filtered_mut_count),str(filtered_mut_recall),str(filtered_mut_precision),str(filtered_poly_count),str(filtered_error_count)])+'\n')
  
 #AD
-for name in ['parent_2']: #['parent_1','parent_2']:
+for name in ['parent_1','parent_2']:
     ss=name+'.AD'
     print(ss)
     mut_stats = pd.Series([int(x.split(',')[1]) for x in mutation_table[ss]])
     mut_avg = mut_stats.mean()
     mut_rec = mut_stats.quantile(0.95)
-    #print(type(poly_table[ss][0].split(',')[1]))
-    bad_rows = poly_table[~poly_table[ss].astype(str).str.contains(",", na=False)]
-    print(bad_rows)
-    #stop
 
     poly_stats = pd.Series([int(x.split(',')[1]) for x in poly_table[ss]])
     filtered_poly_count = filter_count(poly_stats,mut_rec,'max')
-    error_stats = pd.Series([int(x.split(',')[1]) for x in error_table[ss]])
+    error_stats = pd.Series([int(x.split(',')[1]) for x in error_table[ss] if pd.notna(x) and x != '.'])
     filtered_error_count = filter_count(error_stats,mut_rec,'max')
 
     filtered_mut_count = filter_count(mut_stats,mut_rec,'max')
     total_filtered_count = filtered_mut_count + filtered_poly_count + filtered_error_count
 
     filtered_mut_recall = calc_recall(filtered_mut_count,original_mut_count)
-    filtered_mut_pmut_recision = calc_precision(filtered_mut_count,total_filtered_count)
+    filtered_mut_precision = calc_precision(filtered_mut_count,total_filtered_count-filtered_mut_count)
 
     output_file.write('\t'.join([ss,'max',str(mut_avg),str(original_mut_count),str(mv_total_sites),str(mv_mut_count),str(mv_mut_recall),str(mv_mut_precision),str(mv_poly_count),str(mv_error_count),str(mut_rec),str(filtered_mut_count),str(filtered_mut_recall),str(filtered_mut_precision),str(filtered_poly_count),str(filtered_error_count)])+'\n')
 
@@ -196,7 +192,7 @@ filtered_mut_count = filter_count(mut_stats,mut_rec,'max')
 total_filtered_count = filtered_mut_count + filtered_poly_count + filtered_error_count
 
 filtered_mut_recall = calc_recall(filtered_mut_count,original_mut_count)
-filtered_mut_pmut_recision = calc_precision(filtered_mut_count,total_filtered_count)
+filtered_mut_precision = calc_precision(filtered_mut_count,total_filtered_count-filtered_mut_count)
 
 output_file.write('\t'.join([name+'.AB','max',str(mut_avg),str(original_mut_count),str(mv_total_sites),str(mv_mut_count),str(mv_mut_recall),str(mv_mut_precision),str(mv_poly_count),str(mv_error_count),str(mut_rec),str(filtered_mut_count),str(filtered_mut_recall),str(filtered_mut_precision),str(filtered_poly_count),str(filtered_error_count)])+'\n')
 
@@ -217,7 +213,7 @@ filtered_mut_count = filter_count(mut_stats,mut_rec,'min')
 total_filtered_count = filtered_mut_count + filtered_poly_count + filtered_error_count
 
 filtered_mut_recall = calc_recall(filtered_mut_count,original_mut_count)
-filtered_mut_pmut_recision = calc_precision(filtered_mut_count,total_filtered_count)
+filtered_mut_precision = calc_precision(filtered_mut_count,total_filtered_count-filtered_mut_count)
 
 output_file.write('\t'.join([name+'.AB','min',str(mut_avg),str(original_mut_count),str(mv_total_sites),str(mv_mut_count),str(mv_mut_recall),str(mv_mut_precision),str(mv_poly_count),str(mv_error_count),str(mut_rec),str(filtered_mut_count),str(filtered_mut_recall),str(filtered_mut_precision),str(filtered_poly_count),str(filtered_error_count)])+'\n')
 
@@ -237,7 +233,7 @@ filtered_mut_count = filter_count(mut_stats,mut_rec,'min')
 total_filtered_count = filtered_mut_count + filtered_poly_count + filtered_error_count
 
 filtered_mut_recall = calc_recall(filtered_mut_count,original_mut_count)
-filtered_mut_pmut_recision = calc_precision(filtered_mut_count,total_filtered_count)
+filtered_mut_precision = calc_precision(filtered_mut_count,total_filtered_count-filtered_mut_count)
 
 output_file.write('\t'.join([ss,'min',str(mut_avg),str(original_mut_count),str(mv_total_sites),str(mv_mut_count),str(mv_mut_recall),str(mv_mut_precision),str(mv_poly_count),str(mv_error_count),str(mut_rec),str(filtered_mut_count),str(filtered_mut_recall),str(filtered_mut_precision),str(filtered_poly_count),str(filtered_error_count)])+'\n')
 
@@ -257,7 +253,7 @@ filtered_mut_count = filter_count(mut_stats,mut_rec,'min')
 total_filtered_count = filtered_mut_count + filtered_poly_count + filtered_error_count
 
 filtered_mut_recall = calc_recall(filtered_mut_count,original_mut_count)
-filtered_mut_pmut_recision = calc_precision(filtered_mut_count,total_filtered_count)
+filtered_mut_mut_precision = calc_precision(filtered_mut_count,total_filtered_count-filtered_mut_count)
 
 output_file.write('\t'.join([ss,'min',str(mut_avg),str(original_mut_count),str(mv_total_sites),str(mv_mut_count),str(mv_mut_recall),str(mv_mut_precision),str(mv_poly_count),str(mv_error_count),str(mut_rec),str(filtered_mut_count),str(filtered_mut_recall),str(filtered_mut_precision),str(filtered_poly_count),str(filtered_error_count)])+'\n')
 
@@ -277,7 +273,7 @@ filtered_mut_count = filter_count(mut_stats,mut_rec,'max')
 total_filtered_count = filtered_mut_count + filtered_poly_count + filtered_error_count
 
 filtered_mut_recall = calc_recall(filtered_mut_count,original_mut_count)
-filtered_mut_pmut_recision = calc_precision(filtered_mut_count,total_filtered_count)
+filtered_mut_mut_precision = calc_precision(filtered_mut_count,total_filtered_count-filtered_mut_count)
 
 output_file.write('\t'.join([ss,'max',str(mut_avg),str(original_mut_count),str(mv_total_sites),str(mv_mut_count),str(mv_mut_recall),str(mv_mut_precision),str(mv_poly_count),str(mv_error_count),str(mut_rec),str(filtered_mut_count),str(filtered_mut_recall),str(filtered_mut_precision),str(filtered_poly_count),str(filtered_error_count)])+'\n')
 
@@ -297,7 +293,7 @@ filtered_mut_count = filter_count(mut_stats,mut_rec,'min')
 total_filtered_count = filtered_mut_count + filtered_poly_count + filtered_error_count
 
 filtered_mut_recall = calc_recall(filtered_mut_count,original_mut_count)
-filtered_mut_pmut_recision = calc_precision(filtered_mut_count,total_filtered_count)
+filtered_mut_precision = calc_precision(filtered_mut_count,total_filtered_count-filtered_mut_count)
 
 output_file.write('\t'.join([ss,'min',str(mut_avg),str(original_mut_count),str(mv_total_sites),str(mv_mut_count),str(mv_mut_recall),str(mv_mut_precision),str(mv_poly_count),str(mv_error_count),str(mut_rec),str(filtered_mut_count),str(filtered_mut_recall),str(filtered_mut_precision),str(filtered_poly_count),str(filtered_error_count)])+'\n')
 
@@ -317,7 +313,7 @@ filtered_mut_count = filter_count(mut_stats,mut_rec,'max')
 total_filtered_count = filtered_mut_count + filtered_poly_count + filtered_error_count
 
 filtered_mut_recall = calc_recall(filtered_mut_count,original_mut_count)
-filtered_mut_pmut_recision = calc_precision(filtered_mut_count,total_filtered_count)
+filtered_mut_precision = calc_precision(filtered_mut_count,total_filtered_count-filtered_mut_count)
 
 output_file.write('\t'.join([ss,'max',str(mut_avg),str(original_mut_count),str(mv_total_sites),str(mv_mut_count),str(mv_mut_recall),str(mv_mut_precision),str(mv_poly_count),str(mv_error_count),str(mut_rec),str(filtered_mut_count),str(filtered_mut_recall),str(filtered_mut_precision),str(filtered_poly_count),str(filtered_error_count)])+'\n')
 
@@ -337,7 +333,7 @@ filtered_mut_count = filter_count(mut_stats,mut_rec,'max')
 total_filtered_count = filtered_mut_count + filtered_poly_count + filtered_error_count
 
 filtered_mut_recall = calc_recall(filtered_mut_count,original_mut_count)
-filtered_mut_pmut_recision = calc_precision(filtered_mut_count,total_filtered_count)
+filtered_mut_precision = calc_precision(filtered_mut_count,total_filtered_count-filtered_mut_count)
 
 output_file.write('\t'.join([ss,'max',str(mut_avg),str(original_mut_count),str(mv_total_sites),str(mv_mut_count),str(mv_mut_recall),str(mv_mut_precision),str(mv_poly_count),str(mv_error_count),str(mut_rec),str(filtered_mut_count),str(filtered_mut_recall),str(filtered_mut_precision),str(filtered_poly_count),str(filtered_error_count)])+'\n')
 
@@ -357,7 +353,7 @@ filtered_mut_count = filter_count(mut_stats,mut_rec,'max')
 total_filtered_count = filtered_mut_count + filtered_poly_count + filtered_error_count
 
 filtered_mut_recall = calc_recall(filtered_mut_count,original_mut_count)
-filtered_mut_pmut_recision = calc_precision(filtered_mut_count,total_filtered_count)
+filtered_mut_precision = calc_precision(filtered_mut_count,total_filtered_count-filtered_mut_count)
 
 output_file.write('\t'.join([ss,'max',str(mut_avg),str(original_mut_count),str(mv_total_sites),str(mv_mut_count),str(mv_mut_recall),str(mv_mut_precision),str(mv_poly_count),str(mv_error_count),str(mut_rec),str(filtered_mut_count),str(filtered_mut_recall),str(filtered_mut_precision),str(filtered_poly_count),str(filtered_error_count)])+'\n')
 
@@ -378,6 +374,6 @@ for name in ['p1','p2','child']:
     total_filtered_count = filtered_mut_count + filtered_poly_count + filtered_error_count
 
     filtered_mut_recall = calc_recall(filtered_mut_count,original_mut_count)
-    filtered_mut_pmut_recision = calc_precision(filtered_mut_count,total_filtered_count)
+    filtered_mut_precision = calc_precision(filtered_mut_count,total_filtered_count-filtered_mut_count)
 
     output_file.write('\t'.join([ss,'max',str(mut_avg),str(original_mut_count),str(mv_total_sites),str(mv_mut_count),str(mv_mut_recall),str(mv_mut_precision),str(mv_poly_count),str(mv_error_count),str(mut_rec),str(filtered_mut_count),str(filtered_mut_recall),str(filtered_mut_precision),str(filtered_poly_count),str(filtered_error_count)])+'\n')

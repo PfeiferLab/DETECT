@@ -45,21 +45,22 @@ for item in input_file:
     h1_seq = MutableSeq(genome_seq)
     h2_seq = MutableSeq(genome_seq)
     header = item.id
-    for item in var_dict[header]:
-        pos = item[0]
-        ref = item[1]
-        alt = item[2]
-        gt1 = item[3]
-        gt2 = item[4]
-        if gt1 != 0:
-            h1_seq[pos-1] = alt
-        if gt2 != 0:
-            h2_seq[pos-1] = alt
+    if header in var_dict.keys():
+        for item in var_dict[header]:
+            pos = item[0]
+            ref = item[1]
+            alt = item[2]
+            gt1 = item[3]
+            gt2 = item[4]
+            if gt1 != 0:
+                h1_seq[pos-1] = alt
+            if gt2 != 0:
+                h2_seq[pos-1] = alt
 
-    h1_seq = Seq(h1_seq)
-    h2_seq = Seq(h2_seq)
+        h1_seq = Seq(h1_seq)
+        h2_seq = Seq(h2_seq)
 
-    h1_record = SeqRecord(h1_seq,id=header,description="")
-    h2_record = SeqRecord(h2_seq,id=header,description="")
-    SeqIO.write(h1_record,args.output_stem+".1.fa","fasta")
-    SeqIO.write(h2_record,args.output_stem+".2.fa","fasta")
+        h1_record = SeqRecord(h1_seq,id=header,description="")
+        h2_record = SeqRecord(h2_seq,id=header,description="")
+        SeqIO.write(h1_record,args.output_stem+".1.fa","fasta")
+        SeqIO.write(h2_record,args.output_stem+".2.fa","fasta")

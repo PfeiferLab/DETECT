@@ -20,10 +20,9 @@ optional_args.add_argument("-FL","--fragment-length",dest="frag_len",help="Fragm
 optional_args.add_argument("-RL","--read-length", dest="read_length",help="Read lengths of empirical dataset. Default: 100",default=100,required=False)
 optional_args.add_argument("-P","--pedigree",dest="pedigree",help="Comma delimited string with names of Dam,Sire,Offspring in VCF. If not specified, a child will be formed from two random individuals in the VCF. Default: \"None\"",required=False)
 optional_args.add_argument("-SD","--frag-stdv",dest="frag_stdv",help="Fragment length standard deviation. Deafult: 30",default=30,required=False)
-#trio is locked on until --population can work too
 optional_args.add_argument("--trio",action="store_true",help="Specifies if the input VCF is trio variation data. Either --trio or --population required if -V is specified. Default: None",required = False)
 optional_args.add_argument("--population",action="store_true",help="Specifies if the input VCF is population variation data. Either --trio or --population required if -V is specified. Default: None",required = False)
-optional_args.add_argument("-WD","--working-directory",dest="working_directory",help="working directory in which to produce files. WARNING, depending on the coverage and size of genome, this workflow may take up significant space. Default: current directory",default=".",required=False)
+optional_args.add_argument("-WD","--working-directory",dest="working_directory",help="working directory in which to produce files. WARNING, depending on the coverage and size of genome, this workflow may take up significant space.",required=True)
 optional_args.add_argument("--cpus",dest="cpu_count",help="The max number of CPUs you would like to use per job in the workflow. Default: 1",default=1,required=False)
 optional_args.add_argument("--num-iterations",dest="num_iterations",help="The number of iterations you would like this to run, to get an idea of the distribution of recommended filters.",default=1,required=False)
 
@@ -62,8 +61,7 @@ output["reference_genome"] = ref
 
 #Check type of mutation input
 if args.mutation_input == 0:
-    print("Mutation Rate not specified.")
-    sys.exit()
+    sys.exit("ERROR: Mutation Rate not specified.")
 
 try:
    mutation_input = float(mutation_input)
@@ -94,22 +92,25 @@ output["outdir"] = output_directory
 
 #Check if input_variants exist, otherwise through error
 if not os.path.exists(input_variants) and  args.input_variants != "NONE":
-    print("Input Variant File does not exist!")
-    sys.exit()
-
-dict_file = ref.replace(".fa",".dict")
-dict_file = dict_file.replace(".fna",".dict")
-
+    sys.exit("ERROR: Input Variant File does not exist!")
+if ref.endswith('.fa'):
+    dict_file = ref.replace(".fa",".dict")
+elif ref.endswith('.fna'):
+    dict_file = dict_file.replace(".fna",".dict")
+elif ref.endswith('.fasta'):
+    dict_file = dict_file.replace(".fasta",".dict")
+else:
+    sys.exit("ERROR: reference genome does not end in .fa,.fna,or .fasta.")
 try:
     open_dict_file = open(dict_file,'r')
 except:
-    print("No dictionary detected. Please rerun this command after creating the dictionary.")
-    sys.exit()
+    sys.exit("ERROR: No dictionary detected. Please rerun this command after creating the dictionary.")
 
 #Pull from dict file for chrom names/lengths                                    
 #Adding "chroms"
 chroms = []
 if chrom_list != "ALL":
+    chrom_list = os.path.abspath(args.chrom_list)
     chrom_list = open(chrom_list,'r')
     for line in chrom_list:
         chroms.append(line.strip())
@@ -125,8 +126,7 @@ for line in open_dict_file:
         else:
             output["chroms"][chrom_name] = chrom_length
 if len(output["chroms"].keys()) == 0:
-    print("No Chromosomes were added. This means your chromosome list does not match any of the chromosomes in your dictionary file.")
-    sys.exit()
+    sys.exit("ERROR: No Chromosomes were added. This means your chromosome list does not match any of the chromosomes in your dictionary file.")
 
 if input_variants.endswith('.gz'):
     vcf_idx = input_variants.replace(".vcf.gz",".vcf.gz.tbi")
@@ -137,27 +137,31 @@ else:
 try:
     open_vcf_idx = open(vcf_idx,'r')
 except:
-    print("No index for input VCF detected. Please rerun this command after indexing you input VCF with gatk IndexFeatureFile.")
-    sys.exit()
+    sys.exit("ERROR: No index for input VCF detected. Please rerun this command after indexing you input VCF with gatk IndexFeatureFile.")
 
 #Adding -P
 output["names"] = {}
 if pedigree is not None:
+    print("Parents detected")
     pedigree = pedigree.strip().split(",")
     output["names"]["parent_1"] = pedigree[0]
     output["names"]["parent_2"] = pedigree[1]
 else:
+    print("No parents detected. Randomly sampling...")
     for line in open(input_variants):
         if "CHROM" in line:
             samples = line.strip().split()[9:]
             break
     pedigree = np.random.choice(samples,2,replace=False)
+    print("parents chosen:"+str(pedigree))
 output["names"]["parent_1"] = pedigree[0]
 output["names"]["parent_2"] = pedigree[1]
 
 if len(pedigree) == 3:
+    print("full trio detected, child is marked as final name in pedigree")
     output["names"]["child"] = pedigree[2]
 else:
+    print("child not detected, so offspring name is combination of parent names")
     output["names"]["child"] = pedigree[0]+"_"+pedigree[1]+"_offspring"
 
 #Adding -C                                                                      
@@ -167,29 +171,27 @@ output["coverages"]["parent_1"] = coverages[0]
 output["coverages"]["parent_2"] = coverages[1]                                 
 output["coverages"]["child"] = coverages[2]
 
-#Adding -V                                                                      
-if args.input_variants != "NONE":                                                    
-    output["input_variants"] = input_variants                                   
-else:
-    print("You NEED false positive variants. I recommend running a pipeline to produce some variants (our own version is coming), and use that final VCF as input here.")
+#Adding -V
+output["input_variants"] = args.input_variants
 
+#Adding -KV                                                                      
 if args.known_variants != "NONE":
     output["known_variants"] = known_variants
 
 #Setting Trio or Population Level VCF
-output["trio"] = 1
 if args.trio:
     output["trio"] = 1
 if args.population:
     output["population"] = 1
 
+if args.trio and (pedigree is None or len(pedigree) < 3):
+    sys.exit("ERROR: --trio is marked AND pedigree is not made up of three members. Change to --population, or input a complete trio (\"sire,dam,offspring\")")
+
 if args.trio and args.population:
-    print("VCF cannot be both a trio and a population!")
-    sys.exit()
+    sys.exit("ERROR: VCF cannot be both a trio and a population!")
 
 if not args.trio and not args.population and args.input_variants != "NONE":
-    print("You must specify whether the VCF is a trio or a population!")
-    sys.exit()
+    sys.exit("ERROR: You must specify whether the VCF is a trio or a population!")
 
 output["num_cores"] = int(args.cpu_count)
 

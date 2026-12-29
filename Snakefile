@@ -1,28 +1,21 @@
 #!/usr/bin/env snakemake
 import os
 import numpy as np
+import pprint
 cwd = os.path.abspath(os.path.dirname(__file__))
 SNAKEDIR = config["snakemake_dir"]
 workdir: config["working_directory"]
 tmpdir: config["working_directory"]
 num_chroms = len(config["chroms"].keys())
 read_cutoff = 1e6
-#TODO Clean up shell commands
-
-import pprint
-import numpy
-from numpy import random
 pp = pprint.PrettyPrinter(indent=4)
 
 wildcard_constraints:
     indiv="|".join(list(config['names'].keys())).replace("_", "\\_"), 
     chromosome="|".join(list(config['chroms'].keys())).replace("_", "\\_"),
     genome="1|2",
-    iter='|'.join([str(x) for x in numpy.arange(1,9999)]),
-    sim="|".join([str(x) for x in numpy.arange(1,9999)])
-
-def get_mem_mb(wildcards,attempt,input):
-	return 64000 #min(max(attempt*(150 *1024),input.size_mb* 1024),307200)
+    iter='|'.join([str(x) for x in np.arange(1,9999)]),
+    sim="|".join([str(x) for x in np.arange(1,9999)])
 
 
 def get_read_count(wildcards): 
@@ -49,15 +42,15 @@ rule all:
     input:
         expand(config['outdir']+"/DETECT_output.{iter}.txt",iter=range(1,int(config['num_iterations'])+1))
 
-#rule CreateChild:
-#	input:
-#		config['input_variants'] if 'population' in config.keys() else []
-#	output:
-#		'pipeline/simulated_vcf/simulated_trio_variants.vcf'
-#	params:
-#		snakedir=config["snakemake_dir"]
-#	shell:
-#		python {params.snakedir}/scripts/create_child.py -i {input} -o {output}
+rule CreateChild:
+	input:
+		config['input_variants'] if 'population' in config.keys() else []
+	output:
+		'pipeline/simulated_vcf/simulated_trio_variants.vcf'
+	params:
+		snakedir=config["snakemake_dir"]
+	shell:
+		"python {params.snakedir}/scripts/create_child.py -i {input} -o {output}"
 
 rule RenameInputTrioVCF:
 	input:
@@ -96,7 +89,7 @@ rule SplitFasta:
 
 rule ReformatMutations:
 	input:
-		muts='pipeline/mutations/input_mutations.{iter}.phased.vcf' #config['mutation_input'] if config['mutation_input_type'] == 'file' else 'pipeline/mutations/input_mutations.{iter}.phased.vcf'
+		muts='pipeline/mutations/input_mutations.{iter}.phased.vcf' 
 	output:
 		'pipeline/mutations/input_mutations.{iter}.phased.reformatted.vcf'
 	params:
@@ -129,32 +122,6 @@ rule VCFtoFasta:
 	shell:
 		'python {params.snakedir}/scripts/vcf2fasta.py -i {input.ref} -v {input.vcf} -s {wildcards.indiv} -o pipeline/ref/{wildcards.indiv}.{wildcards.chromosome}'
 
-#rule VCFtoFasta:
-#	input:
-#		ref=config['reference_genome'],
-#		vcf='pipeline/mutations/polymorphisms.{chromosome}.phased.vcf'
-#	output:
-#		'pipeline/ref/parent_1_{chromosome}:0.fa',
-#		'pipeline/ref/parent_1_{chromosome}:1.fa',
-#		'pipeline/ref/parent_2_{chromosome}:0.fa',
-#		'pipeline/ref/parent_2_{chromosome}:1.fa',
-#		'pipeline/ref/child_{chromosome}:0.fa',
-#		'pipeline/ref/child_{chromosome}:1.fa' 
-#	params:
-#		ref = config['reference_genome'],
-#	resources:
-#		runtime='4d'
-#	shell:
-#		'mkdir -p pipeline/ref && cd pipeline/ref && vcf2fasta -f {input.ref} ../mutations/polymorphisms.{wildcards.chromosome}.phased.vcf'
-
-#rule MergeFastas:
-#	input:
-#		expand('pipeline/ref/{{indiv}}_{chromosome}:{{genome}}.fa',chromosome=config['chroms'].keys())
-#	output:
-#		'pipeline/ref/{indiv}_renamed.{genome}.fa'
-#	shell:
-#		'cat {input} | sed "s/:{wildcards.genome}//g; s/{wildcards.indiv}_//g" > {output}'
-
 rule MergeFastas:
 	input:
 		expand('pipeline/ref/{{indiv}}.{chromosome}.{{genome}}.fa',chromosome=config['chroms'].keys())
@@ -178,7 +145,7 @@ rule SimulateReads:
 		
 	retries: 20
 	resources:
-		mem_mb=get_mem_mb,
+		mem_mb=lambda wc, input: max(16384,input.size_mb*2),
 		runtime='4h'#get_simreads_runtime
 	threads:
 		int(config['num_cores'])
@@ -197,7 +164,7 @@ rule SimulateReads:
 
 rule MergeGoldenBam:
 	input:
-		expand('pipeline/reads/{{indiv}}_{sim}_{{iter}}_{genome}.golden.bam',sim=numpy.arange(1,9,1),genome=[1,2])
+		expand('pipeline/reads/{{indiv}}_{sim}_{{iter}}_{genome}.golden.bam',sim=np.arange(1,9,1),genome=[1,2])
 	output:
 		temp('pipeline/reads/{indiv}_{iter}.golden.bam')
 	resources:
@@ -278,7 +245,7 @@ rule SortBam:
 	output:
 		temp('pipeline/sorted_bams/{indiv}.sorted.{iter}.bam')
 	resources:
-		mem_mb=lambda wc, input: max(input.size_mb*2,1024),
+		mem_mb=lambda wc, input: max(2048,input.size_mb*2),
 		runtime='12h'
 	threads: int(config['num_cores'])
 	shell:
@@ -294,7 +261,7 @@ rule MarkDuplicates:
 		output_metrics = temp('pipeline/mark_dups/{indiv}.sorted.mark_dups.metrics.{iter}.txt')
 	resources:
 		runtime='2d',
-		mem_mb=lambda wc, input: input.size_mb*2,
+		mem_mb=lambda wc, input: max(2048,input.size_mb*2),
 		tmpdir='pipeline/mark_dups/'
 	shell:
 		'gatk --java-options "-Xmx{resources.mem_mb}m" MarkDuplicates \
@@ -361,8 +328,6 @@ rule CallVariants:
 		-R {input.reference} \
 		-I {input.input_bam} \
 		-ERC GVCF \
-		--minimum-mapping-quality 40 \
-		--max-reads-per-alignment-start 0 \
 		--pcr-indel-model NONE \
 		-O {output.output_vcf} \
 		-L {wildcards.chromosome} \
@@ -376,36 +341,34 @@ rule CombineVariants:
 		p2_vcf='pipeline/call_variants/parent_2.{chromosome}.{iter}.g.vcf',
 		ch_vcf='pipeline/call_variants/child.{chromosome}.{iter}.g.vcf'
 	output:
-		output_dir = directory('pipeline/genotype_variants/trio.{chromosome}.{iter}'),
-		callset = 'pipeline/genotype_variants/trio.{chromosome}.{iter}/callset.json'
+		'pipeline/genotype_variants/trio.{chromosome}.{iter}.g.vcf'
 	resources:
 		runtime='8h',
 		mem_mb=40960
 	shell:
-		'rm -r {output.output_dir} && gatk --java-options "-Xmx{resources.mem_mb}m" \
-		GenomicsDBImport \
+		'gatk --java-options "-Xmx{resources.mem_mb}m" \
+		CombineGVCFs \
 		-R {input.reference} \
 		-V {input.p1_vcf} \
 		-V {input.p2_vcf} \
 		-V {input.ch_vcf} \
-		--genomicsdb-workspace-path {output.output_dir} \
+		-O {output} \
 		-L {wildcards.chromosome}'
 
 rule GenotypeVariants:
 	input:
-		input_dir = 'pipeline/genotype_variants/trio.{chromosome}.{iter}',
-		callset = 'pipeline/genotype_variants/trio.{chromosome}.{iter}/callset.json',
+		vcf = 'pipeline/genotype_variants/trio.{chromosome}.{iter}.g.vcf',
 		reference = config['reference_genome']
 	output:
 		'pipeline/genotype_variants/trio.{chromosome}.{iter}.vcf'
 	resources:
 		tmpdir='pipeline/genotype_variants/',
 		runtime='4h',
-		mem_mb=40960
+		mem_mb=lambda wc, input: max(2048,input.size_mb*2)
 	shell:
 		'gatk --java-options \"-Xmx{resources.mem_mb}m\" GenotypeGVCFs \
 		-R {input.reference} \
-		-V gendb://{input.input_dir} \
+		-V {input.vcf} \
 		-A StrandOddsRatio \
 		-A MappingQualityRankSumTest \
 		-A ReadPosRankSumTest \
@@ -535,7 +498,7 @@ rule get_mut_assembly_depths:
         input:
                 input_vcf='pipeline/MV/trio.all_chr.MV.mutations.{iter}.vcf',
                 all_reassembled = expand('pipeline/call_variants/{indiv}.{chromosome}.{{iter}}.reassembled.bam',chromosome=config['chroms'].keys(),indiv=config['names'].keys()),
-                ch_bqsr_bam = 'pipeline/BQSR/child.sorted.mark_dups.BQSR.{iter}.bam' if 'known_variants' in config.keys() else 'pipeline/mark_dups/child.sorted.mark_dups.{iter}.bam'
+                ch_bam = 'pipeline/BQSR/child.sorted.mark_dups.BQSR.{iter}.bam' if 'known_variants' in config.keys() else 'pipeline/mark_dups/child.sorted.mark_dups.{iter}.bam'
         output:
                 'pipeline/MV/trio.all_chr.MV.assembly_depths.mutations.{iter}.table'
         resources:
@@ -547,13 +510,13 @@ rule get_mut_assembly_depths:
     do
         p1_reassembled=$(samtools depth -aa -r ${{chrom}}:${{pos}}-${{pos}} pipeline/call_variants/parent_1.${{chrom}}.{wildcards.iter}.reassembled.bam | awk '{{print $3}}')
         p2_reassembled=$(samtools depth -aa -r ${{chrom}}:${{pos}}-${{pos}} pipeline/call_variants/parent_2.${{chrom}}.{wildcards.iter}.reassembled.bam | awk '{{print $3}}')
-        ch_bqsr=$(samtools depth -aa -r ${{chrom}}:${{pos}}-${{pos}} {input.ch_bqsr_bam} | awk '{{print $3}}')
+        ch_orig=$(samtools depth -aa -r ${{chrom}}:${{pos}}-${{pos}} {input.ch_bam} | awk '{{print $3}}')
         ch_reassembled=$(samtools depth -aa -r ${{chrom}}:${{pos}}-${{pos}} pipeline/call_variants/child.${{chrom}}.{wildcards.iter}.reassembled.bam | awk '{{print $3}}')
 
-        if [ "$ch_bqsr" -gt "$ch_reassembled" ]; then
-            ch_diff=$((ch_bqsr - ch_reassembled))
+        if [ "$ch_orig" -gt "$ch_reassembled" ]; then
+            ch_diff=$((ch_orig - ch_reassembled))
         else
-            ch_diff=$((ch_reassembled - ch_bqsr))
+            ch_diff=$((ch_reassembled - ch_orig))
         fi
 
         echo "$chrom $pos $p1_reassembled $p2_reassembled $ch_diff"

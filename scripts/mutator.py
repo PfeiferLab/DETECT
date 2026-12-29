@@ -72,12 +72,18 @@ else:
     verb="imported"
     num_mutations=0
     mutation_input_file = open(mutation_input)
+    
+    if mutation_input.endswith(".bed"):
+            index=2
+    elif mutation_input.endswith(".vcf"):
+            index=1
     for line in mutation_input_file:
         if "#" in line:
             continue
         fields = line.strip().split()
         chrom=fields[0]
-        pos=int(fields[1])
+        pos=int(fields[index])
+
         if chrom not in mut_dict.keys():
             mut_dict[chrom] = []
         mut_dict[chrom].append(pos)
